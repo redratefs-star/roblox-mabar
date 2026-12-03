@@ -1,0 +1,73 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:sans-serif;touch-action:none}
+#menu{position:fixed;inset:0;background:#1e1e2f;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:9}
+input,button{font-size:16px;padding:10px;border-radius:8px;border:0}
+button{background:#e53935;color:#fff}
+#chat{position:fixed;left:8px;bottom:8px;width:50%;color:#fff;font-size:13px;z-index:5}
+#log{text-shadow:1px 1px 2px #000}
+#ci{width:100%;box-sizing:border-box;opacity:.85}
+#joy{position:fixed;right:20px;bottom:20px;width:120px;height:120px;border-radius:50%;background:#fff3;z-index:5}
+#knob{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:#fffa}
+</style></head><body>
+<div id="menu"><h2>🎮 Mabar 3D</h2>
+<input id="nm" placeholder="Nama kamu">
+<input id="ip" placeholder="IP host, mis. 192.168.1.5:3000">
+<button id="go">Masuk</button></div>
+<div id="chat"><div id="log"></div><input id="ci" placeholder="Chat..."></div>
+<button id="jump" style="position:fixed;right:160px;bottom:50px;width:70px;height:70px;border-radius:50%;z-index:5">⬆</button><div id="joy"><div id="knob"></div></div>
+<script src="three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[<>&]/g,'');
+let vy=0,py=0,ws,me,players={},scene,cam,ren,mine,yaw=0,jx=0,jy=0,pos={x:0,z:0},myName='';
+$('ip').value=localStorage.ip||'';
+function lbl(m,t){if(m.l)m.remove(m.l);const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='#0008';x.fillRect(0,0,256,64);x.fillStyle='#fff';x.font='32px sans-serif';x.textAlign='center';x.fillText(t,128,44);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(3,.75,1);s.position.y=3.2;m.l=s;m.add(s)}
+function mk(c,t){const m=new THREE.Group();const b=new THREE.Mesh(new THREE.BoxGeometry(1,1.6,.6),new THREE.MeshLambertMaterial({color:c}));b.position.y=1.1;const h=new THREE.Mesh(new THREE.BoxGeometry(.7,.7,.7),new THREE.MeshLambertMaterial({color:0xffcc99}));h.position.y=2.2;m.add(b,h);lbl(m,t);scene.add(m);return m}
+function add(p){if(p.id===me)return;const m=mk(p.c,p.name);m.tx=p.x;m.tz=p.z;m.ry=p.ry;m.position.set(p.x,0,p.z);players[p.id]=m}
+$('go').onclick=()=>{
+ myName=$('nm').value||'Pemain';const host=$('ip').value;localStorage.ip=host;
+ ws=new WebSocket('ws://'+host);
+ ws.onopen=()=>{$('menu').style.display='none';start();ws.send(JSON.stringify({t:'name',name:myName}))};
+ ws.onerror=()=>alert('Gagal konek ke '+host);
+ ws.onmessage=e=>{const d=JSON.parse(e.data);
+  if(d.t==='init'){me=d.id;d.players.forEach(add)}
+  if(d.t==='join')add(d.p);
+  if(d.t==='name'&&players[d.id])lbl(players[d.id],d.name);
+  if(d.t==='leave'&&players[d.id]){scene.remove(players[d.id]);delete players[d.id]}
+  if(d.t==='move'&&players[d.id]){const o=players[d.id];o.tx=d.x;o.tz=d.z;o.ry=d.ry;o.ty=d.y||0}
+  if(d.t==='chat'){const l=$('log');l.innerHTML+='<div><b>'+esc(d.name)+':</b> '+esc(d.msg)+'</div>';while(l.children.length>5)l.removeChild(l.firstChild)}
+ };
+};
+$('jump').ontouchstart=e=>{if(py<=0.01)vy=9;e.preventDefault()};
+$('ci').onkeydown=e=>{if(e.key==='Enter'&&e.target.value){ws.send(JSON.stringify({t:'chat',msg:e.target.value}));e.target.value=''}};
+const joy=$('joy'),kn=$('knob');
+function jm(e){const t=e.targetTouches[0],r=joy.getBoundingClientRect();let dx=t.clientX-r.left-60,dy=t.clientY-r.top-60;const l=Math.hypot(dx,dy);if(l>50){dx*=50/l;dy*=50/l}jx=dx/50;jy=dy/50;kn.style.transform='translate('+dx+'px,'+dy+'px)';e.preventDefault()}
+joy.ontouchstart=joy.ontouchmove=jm;
+joy.ontouchend=()=>{jx=jy=0;kn.style.transform=''};
+function start(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);
+ cam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,300);
+ ren=new THREE.WebGLRenderer();ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x556655,1));
+ const g=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({color:0x4caf50}));g.rotation.x=-Math.PI/2;scene.add(g);
+ let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;
+ for(let i=0;i<40;i++){const h=2+r()*4,b=new THREE.Mesh(new THREE.BoxGeometry(3,h,3),new THREE.MeshLambertMaterial({color:r()*0xffffff}));b.position.set((r()-.5)*160,h/2,(r()-.5)*160);scene.add(b)}
+ mine=mk(0x2196f3,myName);
+ let lx=0;ren.domElement.ontouchstart=e=>lx=e.changedTouches[0].clientX;
+ ren.domElement.ontouchmove=e=>{const x=e.changedTouches[0].clientX;yaw-=(x-lx)*.01;lx=x};
+ onresize=()=>{ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};
+ let last=0,sent=0;
+ (function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.1);last=t;
+  const m=Math.min(1,Math.hypot(jx,jy));
+  if(m>.1){const f=-jy,sx=jx,sn=Math.sin(yaw),cs=Math.cos(yaw);
+   const dx=-sn*f+cs*sx,dz=-cs*f-sn*sx;
+   pos.x=Math.max(-95,Math.min(95,pos.x+dx*7*dt));pos.z=Math.max(-95,Math.min(95,pos.z+dz*7*dt));
+   mine.rotation.y=Math.atan2(dx,dz)}
+  vy-=25*dt;py+=vy*dt;if(py<=0){py=0;vy=0}mine.position.set(pos.x,py,pos.z);
+  if(t-sent>80){sent=t;ws.send(JSON.stringify({t:'move',x:pos.x,z:pos.z,ry:mine.rotation.y,y:py}))}
+  for(const k in players){const o=players[k];o.position.x+=(o.tx-o.position.x)*.25;o.position.z+=(o.tz-o.position.z)*.25;o.position.y+=((o.ty||0)-o.position.y)*.25;o.rotation.y=o.ry}
+  cam.position.set(pos.x+Math.sin(yaw)*9,6,pos.z+Math.cos(yaw)*9);cam.lookAt(pos.x,1.5,pos.z);
+  ren.render(scene,cam)})(0);
+}
+</script></body></html>
